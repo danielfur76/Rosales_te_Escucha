@@ -81,6 +81,12 @@ export function compressImage(file: File): Promise<string | null> {
       return;
     }
 
+    // Rechazar formatos no soportados (SVG, etc)
+    if (file.type === "image/svg+xml" || file.type === "image/svg") {
+      resolve(null);
+      return;
+    }
+
     const url = URL.createObjectURL(file);
     const image = new Image();
     image.onload = () => {
@@ -100,20 +106,38 @@ export function compressImage(file: File): Promise<string | null> {
       const qualities = [0.75, 0.62, 0.5, 0.38, 0.28];
       let index = 0;
       const tryQuality = () => {
-        const dataUrl = canvas.toDataURL("image/webp", qualities[index]);
-        const bytes = Math.ceil((dataUrl.length - "data:image/webp;base64,".length) * 0.75);
-        if (bytes <= 150 * 1024 || index === qualities.length - 1) {
-          resolve(dataUrl);
-          return;
+        try {
+          // Preferir WebP, fallback a JPEG si WebP no está soportado
+          const mimeType = canvas.toDataURL("image/webp").startsWith("data:image/webp") ? "image/webp" : "image/jpeg";
+          const dataUrl = canvas.toDataURL(mimeType, qualities[index]);
+          const bytes = Math.ceil((dataUrl.length - `data:${mimeType};base64,`.length) * 0.75);
+          if (bytes <= 150 * 1024 || index === qualities.length - 1) {
+            resolve(dataUrl);
+            return;
+          }
+          index += 1;
+          tryQuality();
+        } catch (e) {
+          // Si WebP falla, intentar con JPEG directamente
+          try {
+            const dataUrl = canvas.toDataURL("image/jpeg", qualities[index]);
+            const bytes = Math.ceil((dataUrl.length - "data:image/jpeg;base64,".length) * 0.75);
+            if (bytes <= 150 * 1024 || index === qualities.length - 1) {
+              resolve(dataUrl);
+              return;
+            }
+            index += 1;
+            tryQuality();
+          } catch (e2) {
+            resolve(null);
+          }
         }
-        index += 1;
-        tryQuality();
       };
       tryQuality();
     };
     image.onerror = () => {
       URL.revokeObjectURL(url);
-      reject(new Error("No se pudo leer la imagen"));
+      resolve(null); // Devolver null en lugar de rechazar para no bloquear el submit
     };
     image.src = url;
   });
