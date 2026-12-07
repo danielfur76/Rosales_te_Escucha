@@ -7,10 +7,10 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const image = body?.image;
-    if (typeof image !== "string" || !image.startsWith("data:image/webp;base64,")) {
-      return NextResponse.json({ error: "Se requiere una imagen WebP comprimida" }, { status: 400 });
+    if (typeof image !== "string" || !image.startsWith("data:image/")) {
+      return NextResponse.json({ error: "Se requiere una imagen en formato base64" }, { status: 400 });
     }
-    if (image.length > 220000) {
+    if (image.length > 300000) {
       return NextResponse.json({ error: "La imagen supera el tamaño permitido" }, { status: 400 });
     }
 
