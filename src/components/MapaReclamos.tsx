@@ -77,6 +77,8 @@ export default function MapaReclamos() {
   const [duplicados, setDuplicados] = useState<Reclamo[]>([]);
   const [enviando, setEnviando] = useState(false);
   const [adheriendo, setAdheriendo] = useState(false);
+  const [mostrandoCamara, setMostrandoCamara] = useState(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
 
   const cargarReclamos = useCallback(async () => {
     const map = mapInstanceRef.current;
@@ -464,6 +466,47 @@ export default function MapaReclamos() {
     }
   };
 
+  const tomarFoto = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        setMostrandoCamara(true);
+      }
+    } catch (e) {
+      setMensaje("No se pudo acceder a la cámara");
+    }
+  };
+
+  const capturarFoto = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.drawImage(video, 0, 0);
+    canvas.toBlob((blob) => {
+      if (!blob) return;
+      const file = new File([blob], `foto-${Date.now()}.jpg`, { type: "image/jpeg" });
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(file);
+      agregarFotos(dataTransfer.files);
+      cerrarCamara();
+    }, "image/jpeg", 0.8);
+  };
+
+  const cerrarCamara = () => {
+    const video = videoRef.current;
+    if (video && video.srcObject) {
+      const stream = video.srcObject as MediaStream;
+      stream.getTracks().forEach((track: MediaStreamTrack) => track.stop());
+      video.srcObject = null;
+    }
+    setMostrandoCamara(false);
+  };
+
 
   return (
     <div className="flex h-[100dvh] w-full flex-col bg-slate-100">
@@ -687,17 +730,53 @@ export default function MapaReclamos() {
 
             <label className="mb-3 block text-sm font-medium text-slate-700">
               Fotografías (opcional, hasta 4, se comprimen a WebP)
-              <input
-                className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"
-                type="file"
-                accept="image/*"
-                multiple
-                onChange={(e) => {
-                  agregarFotos(e.target.files);
-                  e.target.value = "";
-                }}
-              />
+              <div className="mt-2 flex gap-2">
+                <input
+                  className="flex-1 rounded-lg border px-3 py-2 text-sm"
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={(e) => {
+                    agregarFotos(e.target.files);
+                    e.target.value = "";
+                  }}
+                />
+                <button
+                  type="button"
+                  className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                  onClick={tomarFoto}
+                >
+                  📷 Tomar foto
+                </button>
+              </div>
             </label>
+            {mostrandoCamara && (
+              <div className="mb-4 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <video
+                  ref={videoRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  className="w-full rounded-lg bg-black"
+                />
+                <div className="mt-2 flex gap-2">
+                  <button
+                    type="button"
+                    className="flex-1 rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white hover:bg-teal-800"
+                    onClick={capturarFoto}
+                  >
+                    Capturar
+                  </button>
+                  <button
+                    type="button"
+                    className="flex-1 rounded-lg border px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                    onClick={cerrarCamara}
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            )}
             {fotos.length > 0 && (
               <div className="mb-4 grid grid-cols-2 gap-2">
                 {fotos.map((foto, i) => (
